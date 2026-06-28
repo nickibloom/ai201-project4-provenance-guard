@@ -1,0 +1,3 @@
+# Dev/test extras (optional). Tests also run standalone:  python tests/test_scoring.py
+-r requirements.txt
+pytest>=8.0.0

@@ -1,0 +1,79 @@
+{
+  "entries": [
+    {
+      "content_id": "3067ea9e-78e6-4154-85c7-25880c82a136",
+      "creator_id": "econ-carol",
+      "timestamp": "2026-06-28T18:20:00.908+00:00",
+      "event": "appeal_filed",
+      "appeal_reasoning": "I wrote this myself from personal experience. I am a non-native English speaker and my academic writing may appear more formal and uniform than typical conversational text.",
+      "status": "under_review",
+      "original_decision": {
+        "attribution": "uncertain",
+        "confidence": 0.5024,
+        "ai_probability": 0.4976,
+        "llm_score": null,
+        "stylo_score": 0.4926,
+        "classified_at": "2026-06-28T18:20:00.900+00:00"
+      },
+      "_log_id": 4,
+      "_event": "appeal_filed"
+    },
+    {
+      "content_id": "3067ea9e-78e6-4154-85c7-25880c82a136",
+      "creator_id": "econ-carol",
+      "timestamp": "2026-06-28T18:20:00.900+00:00",
+      "attribution": "uncertain",
+      "confidence": 0.5024,
+      "ai_probability": 0.4976,
+      "llm_score": null,
+      "stylo_score": 0.4926,
+      "signals_used": [
+        "groq_llm",
+        "stylometry"
+      ],
+      "combine_mode": "stylometry_only",
+      "label_variant": "uncertain",
+      "status": "classified",
+      "_log_id": 3,
+      "_event": "classified"
+    },
+    {
+      "content_id": "dc9f69fc-263d-4313-a2f5-4dd561db1020",
+      "creator_id": "blogger-bob",
+      "timestamp": "2026-06-28T18:20:00.893+00:00",
+      "attribution": "likely_human",
+      "confidence": 0.6965,
+      "ai_probability": 0.3035,
+      "llm_score": null,
+      "stylo_score": 0.0239,
+      "signals_used": [
+        "groq_llm",
+        "stylometry"
+      ],
+      "combine_mode": "stylometry_only",
+      "label_variant": "high_confidence_human",
+      "status": "classified",
+      "_log_id": 2,
+      "_event": "classified"
+    },
+    {
+      "content_id": "47039da9-9290-4e17-9f90-24fa25bff2c1",
+      "creator_id": "poet-alice",
+      "timestamp": "2026-06-28T18:20:00.885+00:00",
+      "attribution": "uncertain",
+      "confidence": 0.5376,
+      "ai_probability": 0.5376,
+      "llm_score": null,
+      "stylo_score": 0.6067,
+      "signals_used": [
+        "groq_llm",
+        "stylometry"
+      ],
+      "combine_mode": "stylometry_only",
+      "label_variant": "uncertain",
+      "status": "classified",
+      "_log_id": 1,
+      "_event": "classified"
+    }
+  ]
+}

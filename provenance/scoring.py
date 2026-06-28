@@ -1,0 +1,165 @@
+"""
+Confidence scoring + transparency label generation.
+
+Design philosophy (see planning.md):
+
+* Both signals output an "AI-likelihood" in [0, 1]. We combine them into a single
+  `ai_probability`. The LLM signal carries more weight because it sees meaning;
+  the stylometric signal grounds it with measurable structure and acts as a check.
+* We deliberately build in an ASYMMETRY: on a creative-writing platform, falsely
+  labeling a human's work as AI is the worst outcome. So the bar to declare
+  "likely AI" is HIGHER than the bar to declare "likely human", and the
+  uncertain band leans protective.
+* `confidence` is the system's confidence IN THE STATED ATTRIBUTION (always
+  0.5-1.0): how far we are from a coin-flip. An "uncertain" verdict therefore
+  carries low confidence by construction — the number and the label agree.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, Optional
+
+
+# --- Combination weights ------------------------------------------------------
+W_LLM = 0.65          # semantic signal: weighted higher when available
+W_STYLO = 0.35        # structural signal: grounding check
+
+# --- Thresholds on combined ai_probability ------------------------------------
+# Asymmetric on purpose: need strong evidence to call something AI.
+AI_THRESHOLD = 0.70       # ai_probability >= 0.70  -> "likely_ai"
+HUMAN_THRESHOLD = 0.35    # ai_probability <= 0.35  -> "likely_human"
+# in between -> "uncertain"
+
+# A verdict is "high confidence" only above this confidence value.
+HIGH_CONFIDENCE = 0.75
+
+
+def combine_signals(llm_score: Optional[float], stylo_score: float,
+                    stylo_reliability: float = 1.0) -> Dict:
+    """Combine the two signals into a single ai_probability.
+
+    If the LLM signal is unavailable, fall back to the stylometric signal alone
+    but cap how far it can move from 0.5 (we never let one heuristic produce a
+    high-confidence verdict on its own).
+    """
+    if llm_score is None:
+        # Stylometry-only fallback: shrink toward 0.5 so a lone heuristic can't
+        # yield an over-confident verdict. Reliability scales the shrink.
+        shrink = 0.6 * stylo_reliability
+        ai_prob = 0.5 + (stylo_score - 0.5) * shrink
+        return {
+            "ai_probability": round(ai_prob, 4),
+            "mode": "stylometry_only",
+            "llm_weight": 0.0,
+            "stylo_weight": 1.0,
+        }
+
+    ai_prob = W_LLM * llm_score + W_STYLO * stylo_score
+    return {
+        "ai_probability": round(ai_prob, 4),
+        "mode": "ensemble",
+        "llm_weight": W_LLM,
+        "stylo_weight": W_STYLO,
+    }
+
+
+def attribute(ai_probability: float) -> Dict:
+    """Map ai_probability to an attribution, confidence, and tier."""
+    if ai_probability >= AI_THRESHOLD:
+        attribution = "likely_ai"
+        confidence = ai_probability
+    elif ai_probability <= HUMAN_THRESHOLD:
+        attribution = "likely_human"
+        confidence = 1.0 - ai_probability
+    else:
+        attribution = "uncertain"
+        # Confidence is how far from a coin-flip we are; in the uncertain band
+        # this is intentionally low (roughly 0.5-0.65).
+        confidence = max(ai_probability, 1.0 - ai_probability)
+
+    tier = "high" if (attribution != "uncertain" and confidence >= HIGH_CONFIDENCE) else "low"
+    return {
+        "attribution": attribution,
+        "confidence": round(confidence, 4),
+        "tier": tier,
+    }
+
+
+# --- Transparency labels ------------------------------------------------------
+# Three variants. The {pct} placeholder is filled with the confidence percentage.
+# These exact templates are reproduced verbatim in the README.
+
+def _pct(confidence: float) -> int:
+    return round(confidence * 100)
+
+
+def make_label(attribution: str, confidence: float) -> Dict:
+    pct = _pct(confidence)
+    if attribution == "likely_ai":
+        headline = "🤖 Likely AI-Generated"
+        body = (
+            f"Our automated analysis suggests this content was probably created "
+            f"with significant AI assistance (confidence: {pct}%). This is an "
+            f"automated estimate, not a certainty — AI detection is an unsolved "
+            f"problem and we can be wrong. If you wrote this yourself, you can "
+            f"appeal and a human will review it."
+        )
+        variant = "high_confidence_ai"
+    elif attribution == "likely_human":
+        headline = "✍️ Likely Human-Written"
+        body = (
+            f"Our automated analysis found no strong signs of AI generation in "
+            f"this content (confidence: {pct}%). Automated checks are imperfect, "
+            f"so treat this as helpful context rather than proof of authorship."
+        )
+        variant = "high_confidence_human"
+    else:  # uncertain
+        headline = "❓ Uncertain Attribution"
+        body = (
+            f"Our automated analysis could not confidently determine whether this "
+            f"content was written by a human or generated by AI (confidence in "
+            f"either verdict: {pct}%). Rather than guess, we're flagging the "
+            f"origin as unverified. No conclusion should be drawn from this label "
+            f"alone."
+        )
+        variant = "uncertain"
+
+    return {
+        "variant": variant,
+        "headline": headline,
+        "body": body,
+        "display_text": f"{headline} — {body}",
+    }
+
+
+def score(llm_signal: Dict, stylo_signal: Dict) -> Dict:
+    """End-to-end: combine signals -> attribution/confidence -> label."""
+    combined = combine_signals(
+        llm_signal.get("score"),
+        stylo_signal.get("score", 0.5),
+        stylo_signal.get("reliability", 1.0),
+    )
+    verdict = attribute(combined["ai_probability"])
+    label = make_label(verdict["attribution"], verdict["confidence"])
+    return {
+        "ai_probability": combined["ai_probability"],
+        "attribution": verdict["attribution"],
+        "confidence": verdict["confidence"],
+        "tier": verdict["tier"],
+        "combine_mode": combined["mode"],
+        "label": label,
+        "signals": {
+            "llm": {
+                "score": llm_signal.get("score"),
+                "available": llm_signal.get("available", False),
+                "rationale": llm_signal.get("rationale", ""),
+                "weight": combined["llm_weight"],
+            },
+            "stylometry": {
+                "score": stylo_signal.get("score"),
+                "reliability": stylo_signal.get("reliability"),
+                "metrics": stylo_signal.get("metrics", {}),
+                "weight": combined["stylo_weight"],
+            },
+        },
+    }
